@@ -42,40 +42,63 @@ referenceInput.onchange = () => {
 };
 
 function tileClass(ratio){ return ratio === '1:1' ? 'ratio-square' : ratio === '16:9' ? 'ratio-wide' : ''; }
-function renderJob(job){
-  const ratio = form.elements.aspect_ratio.value;
+function showError(message){ $('#errorBox').textContent = message; $('#errorBox').classList.remove('hidden'); $('#progress').classList.add('hidden'); }
+
+function prepareGallery(count, ratio){
   $('#empty').classList.add('hidden'); $('#gallery').classList.remove('hidden'); $('#progress').classList.remove('hidden');
-  const pct = Math.round(job.completed / job.count * 100);
-  $('#progressText').textContent = job.status === 'complete' ? `Completed ${job.count} images` : `Generating ${Math.min(job.completed + 1, job.count)} of ${job.count} images…`;
-  $('#progressPercent').textContent = `${pct}%`; $('#progressBar').style.width = `${pct}%`;
-  $('#batchSubtitle').textContent = job.status === 'complete' ? 'Your batch is ready to download.' : 'Images appear as each generation completes.';
   const gallery = $('#gallery'); gallery.innerHTML = '';
-  for(let i=0;i<job.count;i++){
-    const tile = document.createElement('div'); tile.className = `tile ${tileClass(ratio)}`;
-    if(job.results[i]) tile.innerHTML = `<img src="/outputs/${job.id}/${job.results[i]}?v=${job.completed}" alt="Generated Unee lifestyle image ${i+1}"><a class="download" href="/outputs/${job.id}/${job.results[i]}" download aria-label="Download image"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></a>`;
-    else if(i === job.completed && job.status === 'generating') tile.innerHTML = `<div class="placeholder"><span class="spinner"></span><b>Generating…</b><span>This image is on its way.</span></div>`;
-    else tile.innerHTML = `<div class="placeholder"><span class="queued-icon">◷</span><b>Queued</b><span>Waiting to begin.</span></div>`;
+  for(let i=0;i<count;i++){
+    const tile = document.createElement('div');
+    tile.className = `tile ${tileClass(ratio)}`;
+    tile.innerHTML = `<div class="placeholder"><span class="queued-icon">◷</span><b>Queued</b><span>Waiting to begin.</span></div>`;
     gallery.appendChild(tile);
   }
-  if(job.status === 'complete') { $('#downloadAll').href = `/api/jobs/${job.id}/download`; $('#downloadAll').classList.remove('hidden'); generateButton.disabled = false; generateButton.querySelector('span').textContent = 'Generate another batch'; }
-  if(job.status === 'error') { showError(job.error); generateButton.disabled = false; }
 }
 
-function showError(message){ $('#errorBox').textContent = message; $('#errorBox').classList.remove('hidden'); $('#progress').classList.add('hidden'); }
-async function poll(jobId){
-  try { const response = await fetch(`/api/jobs/${jobId}`); const job = await response.json(); renderJob(job); if(!['complete','error'].includes(job.status)) setTimeout(() => poll(jobId), 1800); }
-  catch(error){ showError(`Could not check generation progress: ${error.message}`); generateButton.disabled = false; }
+function markGenerating(index, count){
+  const tile = $('#gallery').children[index];
+  tile.innerHTML = `<div class="placeholder"><span class="spinner"></span><b>Generating…</b><span>Gemini is creating image ${index + 1}.</span></div>`;
+  const pct = Math.round(index / count * 100);
+  $('#progressText').textContent = `Generating ${index + 1} of ${count} images…`;
+  $('#progressPercent').textContent = `${pct}%`;
+  $('#progressBar').style.width = `${pct}%`;
+}
+
+function showImage(index, blob){
+  const url = URL.createObjectURL(blob);
+  const tile = $('#gallery').children[index];
+  tile.innerHTML = `<img alt="Generated Unee lifestyle image ${index + 1}"><a class="download" download="unee_${String(index + 1).padStart(2,'0')}.jpg" aria-label="Download image"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></a>`;
+  tile.querySelector('img').src = url;
+  tile.querySelector('a').href = url;
 }
 
 form.addEventListener('submit', async event => {
   event.preventDefault(); $('#errorBox').classList.add('hidden'); $('#downloadAll').classList.add('hidden');
-  generateButton.disabled = true; generateButton.querySelector('span').textContent = 'Starting batch…';
-  const data = new FormData(form); data.set('count', clampCount(countInput.value)); data.set('api_key', apiKey); data.set('model', $('#model').value.trim()); data.set('delay', $('#delay').value);
+  const count = clampCount(countInput.value);
+  const ratio = form.elements.aspect_ratio.value;
+  generateButton.disabled = true; generateButton.querySelector('span').textContent = 'Generating batch…';
+  prepareGallery(count, ratio);
+  $('#batchSubtitle').textContent = 'Images appear as each request completes.';
   try {
-    const response = await fetch('/api/generate', {method:'POST', body:data}); const body = await response.json();
-    if(!response.ok) throw new Error(body.error || 'Could not start generation.');
-    activeJob = body.id; renderJob(body); poll(activeJob);
+    for(let i=0;i<count;i++){
+      markGenerating(i, count);
+      const data = new FormData(form);
+      data.set('api_key', apiKey);
+      data.set('model', $('#model').value.trim());
+      data.set('image_number', String(i + 1));
+      const response = await fetch('/api/generate-one', {method:'POST', body:data});
+      if(!response.ok){
+        let message = `Generation failed with status ${response.status}.`;
+        try { const body = await response.json(); message = body.error || message; } catch (_) {}
+        throw new Error(message);
+      }
+      showImage(i, await response.blob());
+      const pct = Math.round((i + 1) / count * 100);
+      $('#progressPercent').textContent = `${pct}%`; $('#progressBar').style.width = `${pct}%`;
+    }
+    $('#progressText').textContent = `Completed ${count} images`;
+    $('#batchSubtitle').textContent = 'Your images are ready. Use each download button to save them.';
+    generateButton.disabled = false; generateButton.querySelector('span').textContent = 'Generate another batch';
   } catch(error){ showError(error.message); generateButton.disabled = false; updateCount(countInput.value); if(error.message.includes('API key')) settingsDialog.showModal(); }
 });
 updateCount(4);
-
