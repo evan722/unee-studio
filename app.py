@@ -120,10 +120,22 @@ def generate_single_image():
         image_number = max(1, int(form.get("image_number", 1)))
         prompt = build_prompt(config["direction"], config["scene"], image_number)
         client = genai.Client(api_key=api_key)
-        output = generate_one(
+        generated_image = generate_one(
             client, config["model"], prompt, references,
             config["aspect_ratio"], config["image_size"]
-        ).convert("RGB")
+        )
+
+        if isinstance(generated_image, Image.Image):
+            output = generated_image.convert("RGB")
+        else:
+            image_bytes = getattr(generated_image, "image_bytes", None)
+
+            if not image_bytes:
+                raise RuntimeError(
+                    "Gemini returned an image without readable image bytes."
+                )
+
+            output = Image.open(io.BytesIO(image_bytes)).convert("RGB")
         # A compressed JPEG stays below Vercel's 4.5 MB response limit much
         # more reliably than a large PNG. The browser retains the returned
         # Blob for preview and download without server-side storage.
