@@ -17,8 +17,13 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 ROOT = Path(__file__).parent.resolve()
 REFERENCE_DIR = ROOT / "static" / "references"
-OUTPUT_DIR = ROOT / "outputs"
-OUTPUT_DIR.mkdir(exist_ok=True)
+
+if os.getenv("VERCEL"):
+    OUTPUT_DIR = Path("/tmp/unee-outputs")
+else:
+    OUTPUT_DIR = ROOT / "outputs"
+
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 80 * 1024 * 1024
