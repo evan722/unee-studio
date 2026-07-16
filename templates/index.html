@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Unee Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='overrides.css') }}">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><span class="brand-dot">U</span>Unee Studio</a>
+    <button class="api-button" id="settingsButton"><span class="status-dot"></span><span id="apiStatus">API key</span><svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 9 19.37a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15 1.7 1.7 0 0 0 3.08 14H3v-4h.08A1.7 1.7 0 0 0 4.63 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63a1.7 1.7 0 0 0 1-1.55V3h4v.08A1.7 1.7 0 0 0 15 4.63a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9a1.7 1.7 0 0 0 1.55 1H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg></button>
+  </header>
+
+  <main>
+    <section class="panel controls">
+      <div class="section-head"><h1>Create a new batch</h1><p>Describe the moment, choose your settings, and generate.</p></div>
+      <form id="generateForm">
+        <label for="direction">Creative direction <span>What should Unee do, where, and how?</span></label>
+        <textarea id="direction" name="direction" rows="5" placeholder="Example: A cozy Saturday morning. A child tells Unee about a dream while sitting beside a sunny bedroom window. Warm, candid, and natural."></textarea>
+
+        <div class="field-row">
+          <div class="field count-field"><label>Number of images</label><div class="stepper"><button type="button" id="minus">−</button><input id="count" name="count" value="4" inputmode="numeric"><button type="button" id="plus">+</button></div></div>
+          <div class="field"><label for="scene">Scene selection</label><select id="scene" name="scene"><option value="auto">Auto mix</option><option value="living_room">Living room</option><option value="bedtime">Bedtime</option><option value="playroom">Playroom</option><option value="outdoor">Outdoor</option><option value="reading">Reading corner</option><option value="kitchen">Kitchen table</option><option value="custom">Use my direction only</option></select></div>
+        </div>
+
+        <label>Aspect ratio</label>
+        <div class="segments" data-input="aspect_ratio"><button type="button" data-value="1:1"><b>1:1</b><small>Square</small></button><button type="button" class="selected" data-value="4:5"><b>4:5</b><small>Portrait</small></button><button type="button" data-value="16:9"><b>16:9</b><small>Wide</small></button></div>
+        <input type="hidden" name="aspect_ratio" value="4:5">
+
+        <label>Resolution</label>
+        <div class="segments" data-input="image_size"><button type="button" data-value="1K"><b>1K</b><small>Fast</small></button><button type="button" class="selected" data-value="2K"><b>2K</b><small>Recommended</small></button><button type="button" data-value="4K"><b>4K</b><small>Highest detail</small></button></div>
+        <input type="hidden" name="image_size" value="2K">
+
+        <div class="reference-head"><div><label>Product references</label><p>These lock Unee’s appearance and identity.</p></div><span id="refCount">{{ references|length }}/10</span></div>
+        <div class="references" id="references">
+          {% for ref in references %}<div class="ref"><img src="{{ url_for('static', filename='references/' + ref) }}" alt="Unee reference {{ loop.index }}"><span>Included</span></div>{% endfor %}
+          <label class="add-ref" id="addRef"><input type="file" id="referenceInput" name="references" accept="image/png,image/jpeg,image/webp" multiple><b>+</b><span>Add references</span></label>
+        </div>
+
+        <button class="generate" id="generateButton"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg><span>Generate 4 images</span></button>
+        <p class="hint">Generation runs one image at a time. You can leave this tab open and watch results appear.</p>
+      </form>
+    </section>
+
+    <section class="panel results-panel">
+      <div class="results-head"><div><h2>Latest batch</h2><p id="batchSubtitle">Your generated images will appear here.</p></div><a class="download-all hidden" id="downloadAll">Download all</a></div>
+      <div class="progress hidden" id="progress"><div><span id="progressText">Preparing batch…</span><span id="progressPercent">0%</span></div><i><b id="progressBar"></b></i></div>
+      <div class="empty" id="empty"><div class="empty-art"><span></span><span></span><span></span><span></span></div><h3>Ready when you are</h3><p>Your three references are loaded. Add a creative direction or let Auto mix choose the moments.</p></div>
+      <div class="gallery hidden" id="gallery"></div>
+      <div class="error hidden" id="errorBox"></div>
+    </section>
+  </main>
+
+  <dialog id="settingsDialog">
+    <form method="dialog" id="settingsForm"><div class="dialog-head"><div><h2>Generation settings</h2><p>Your key stays in this browser session.</p></div><button value="cancel" aria-label="Close">×</button></div>
+      <label for="apiKey">Gemini API key</label><input type="password" id="apiKey" autocomplete="off" placeholder="Paste your Google AI Studio key">
+      <label for="model">Model</label><input id="model" value="gemini-3.1-flash-image">
+      <label for="delay">Delay between images (seconds)</label><input type="number" id="delay" min="0" max="60" value="2">
+      <button class="save-settings" value="default">Save settings</button>
+    </form>
+  </dialog>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
